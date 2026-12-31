@@ -7,6 +7,7 @@ public static class MoviesEndpoints
         var group = app.MapGroup("/movies").WithTags("Movies");
 
         MapGetMovies(group);
+        MapGetTopMovies(group);
         MapGetMovieById(group);
     }
 
@@ -17,6 +18,35 @@ public static class MoviesEndpoints
                 .Select(m => new MovieDto(m.Id, m.Title))
                 .AsNoTracking()
                 .ToListAsync());
+    }
+
+    // Top-rated movies: average rating and review count per movie, computed in SQL.
+    // minReviews keeps a single 5-star review from outranking a movie with many good ones.
+    private static void MapGetTopMovies(RouteGroupBuilder group)
+    {
+        group.MapGet("/top", async (MovieReviewsContext dbContext, int limit = 10, int minReviews = 1) =>
+        {
+            limit = Math.Clamp(limit, 1, 50);
+            minReviews = Math.Max(minReviews, 1);
+
+            var top = await dbContext.Movies
+                .Where(m => m.Reviews.Count >= minReviews)
+                .Select(m => new
+                {
+                    m.Id,
+                    m.Title,
+                    Average = m.Reviews.Average(r => r.Rating),
+                    Count = m.Reviews.Count
+                })
+                .OrderByDescending(x => x.Average)
+                .ThenByDescending(x => x.Count)
+                .ThenBy(x => x.Title)
+                .Take(limit)
+                .AsNoTracking()
+                .ToListAsync();
+
+            return top.Select(x => new TopMovieDto(x.Id, x.Title, Math.Round(x.Average, 2), x.Count));
+        });
     }
 
     private static void MapGetMovieById(RouteGroupBuilder group)

@@ -67,6 +67,7 @@ Open `https://localhost:7298` for the front end. The HTTP address is `http://loc
 | POST | `/users/register` | no | Create an account, returns a JWT |
 | POST | `/users/login` | no | Log in with email and password, returns a JWT |
 | GET | `/movies` | no | List movies |
+| GET | `/movies/top` | no | Top-rated movies by average rating. Optional `limit` (1-50, default 10) and `minReviews` (default 1) |
 | GET | `/movies/{id}` | no | A movie with its reviews |
 | GET | `/reviews` | no | All reviews, optionally `?movieId=5` |
 | GET | `/reviews/{id}` | no | One review |
@@ -85,9 +86,9 @@ Status codes used: `200`/`201`/`204` on success, `400` for invalid input, `401` 
 dotnet test
 ```
 
-There are 36 tests in two layers:
+There are 50 tests in two layers:
 
-- **Integration tests** (`ApiTests`) start the real API in memory with `WebApplicationFactory`, using a temporary SQLite file and a test JWT key. They go through real HTTP requests and cover registration and login, validation (rating range, comment length, email format), authorization, ownership rules, filtering and the duplicate-review rule.
+- **Integration tests** (`ApiTests`) start the real API in memory with `WebApplicationFactory`, using a temporary SQLite file and a test JWT key. They go through real HTTP requests and cover registration and login, validation (rating range, comment length, email format), authorization, ownership rules, filtering, the duplicate-review rule and the top-rated ranking (averages, review counts, tie-breaks, `limit` and `minReviews`).
 - **Unit tests** (`ReviewServiceTests`) call `ReviewService` directly against an in-memory SQLite database and check the returned outcome for create, update and delete. This includes the race condition: an interceptor inserts a competing review just before the save, and the test checks that the service returns `Conflict`.
 
 Tests never touch your development database or your user secrets.
