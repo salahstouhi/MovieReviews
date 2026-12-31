@@ -1,5 +1,7 @@
 # Movie Reviews API
 
+[![CI](https://github.com/salahstouhi/MovieReviews/actions/workflows/ci.yml/badge.svg)](https://github.com/salahstouhi/MovieReviews/actions/workflows/ci.yml)
+
 A small ASP.NET Core web API where users register, log in, and write one review per movie. It ships with a plain HTML front end and an automated test suite.
 
 Built with C# and .NET 10, Entity Framework Core (SQLite), ASP.NET Core Identity, JWT bearer authentication, and xUnit.
