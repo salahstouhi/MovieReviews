@@ -23,6 +23,13 @@
   button.danger { color:var(--danger); }
   button:hover { filter:brightness(.96); }
   a.link, .link { color:var(--accent); cursor:pointer; text-decoration:underline; background:none; border:none; padding:0; }
+  #top { list-style:none; margin:6px 0 14px; padding:0; }
+  #top li { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:6px 10px; border-radius:6px; cursor:pointer; }
+  #top li:hover { background:var(--bg); }
+  #top li.active { background:var(--accent); color:#fff; }
+  #top li.active .muted { color:#dbe4ff; }
+  #top .score { white-space:nowrap; font-size:13px; }
+  .section-title { font-size:13px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:0; }
   #list { list-style:none; margin:10px 0 0; padding:0; max-height:70vh; overflow:auto; }
   #list li { padding:8px 10px; border-radius:6px; cursor:pointer; }
   #list li:hover { background:var(--bg); }
@@ -46,6 +53,10 @@
 </header>
 <main>
   <section class="card">
+    <div id="topBox" hidden>
+      <p class="section-title">Top rated</p>
+      <ul id="top"></ul>
+    </div>
     <input id="search" placeholder="Search movies…">
     <ul id="list"></ul>
   </section>
@@ -145,6 +156,25 @@ function renderList() {
   });
 }
 
+// ---------- top rated ----------
+let topMovies = [];
+async function loadTop() {
+  try { topMovies = await api('/movies/top?limit=5&minReviews=2'); } catch { topMovies = []; }
+  renderTop();
+}
+function renderTop() {
+  $('topBox').hidden = topMovies.length === 0;
+  const ul = $('top'); ul.innerHTML = '';
+  topMovies.forEach(t => {
+    const li = el('li', { title: `${t.averageRating} average from ${t.reviewCount} reviews` },
+      el('span', { textContent: t.title }),
+      el('span', { className: 'muted score', textContent: `★ ${t.averageRating.toFixed(1)} (${t.reviewCount})` }));
+    if (view === 'movie' && current && current.id === t.id) li.className = 'active';
+    li.onclick = () => selectMovie(t.id);
+    ul.appendChild(li);
+  });
+}
+
 async function selectMovie(id, edit = null) {
   editingId = edit;
   view = 'movie';
@@ -155,6 +185,7 @@ async function selectMovie(id, edit = null) {
 // ---------- rendering ----------
 function render() {
   renderNav();
+  renderTop();
   renderList();
   if (view === 'login' || view === 'register') renderAuthForm();
   else if (view === 'mine') renderMine();
@@ -292,6 +323,7 @@ async function submitForm(e) {
     current = await api(`/movies/${current.id}`);
     flash = { text: wasEdit ? 'Review updated.' : 'Review added.', cls: 'ok' };
     render();
+    loadTop();
   } catch (err) { setMsg(err.message, 'err'); }
 }
 
@@ -300,6 +332,7 @@ async function removeReview(id, title, fromMine) {
   try {
     await api(`/reviews/${id}`, { method: 'DELETE' });
     editingId = null;
+    loadTop();
     if (fromMine) {
       myReviews = myReviews.filter(r => r.id !== id);
       flash = { text: 'Review deleted.', cls: 'ok' };
@@ -318,6 +351,7 @@ $('brand').onclick = () => { view = 'movie'; editingId = null; if (current) rend
 renderNav();
 if (auth) showMine();
 else $('detail').innerHTML = '<p class="muted">Select a movie on the left, or log in to see your reviews.</p>';
+loadTop();
 api('/movies').then(m => { movies = m; renderList(); }).catch(e => { $('detail').textContent = e.message; });
 </script>
 </body>
