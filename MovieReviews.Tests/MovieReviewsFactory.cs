@@ -14,6 +14,7 @@ public class MovieReviewsFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:MovieReviews", $"Data Source={_dbPath}");
+        builder.UseSetting("Seed:DemoReviews", "false");
         builder.UseSetting("Jwt:Key", "test-only-signing-key-that-is-long-enough-1234567890");
         builder.UseSetting("Jwt:Issuer", "MovieReviews");
         builder.UseSetting("Jwt:Audience", "MovieReviewsClient");

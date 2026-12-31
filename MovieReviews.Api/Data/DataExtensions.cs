@@ -17,6 +17,7 @@ public static class DataExtensions
     }
 
     // Fills the Movies table from Data/movies.json, only when the table is empty.
+    // On a brand new database it can also add demo reviews (see Seed:DemoReviews).
     public static async Task SeedMoviesAsync(this WebApplication app)
     {
         using var scope = app.Services.CreateScope();
@@ -30,7 +31,15 @@ public static class DataExtensions
         var path = Path.Combine(app.Environment.ContentRootPath, "Data", "movies.json");
         var titles = JsonSerializer.Deserialize<List<string>>(await File.ReadAllTextAsync(path)) ?? [];
 
-        db.Movies.AddRange(titles.Distinct().Select(t => new Movie { Title = t }));
+        var movies = titles.Distinct().Select(t => new Movie { Title = t }).ToList();
+        db.Movies.AddRange(movies);
         await db.SaveChangesAsync();
+
+        // Demo reviews are added only once, together with the movies, and only when enabled in configuration.
+        if (app.Configuration.GetValue<bool>("Seed:DemoReviews"))
+        {
+            db.Reviews.AddRange(DemoData.CreateReviews(movies));
+            await db.SaveChangesAsync();
+        }
     }
 }

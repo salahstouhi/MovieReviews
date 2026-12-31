@@ -9,6 +9,7 @@ Built with C# and .NET 10, Entity Framework Core (SQLite), ASP.NET Core Identity
 ## Features
 
 - Browse 40 seeded movies and see each movie's reviews.
+- A fresh development database also gets demo reviews (0-3 per movie, generated with a fixed random seed, so they are the same every time). They belong to no user, so they are read-only. Turn this off with `"Seed": { "DemoReviews": false }` in `appsettings.Development.json`.
 - Register and log in. The API returns a JWT that is used for all write operations.
 - Write a review (rating 1-5, comment up to 1000 characters). **One review per user per movie.**
 - Edit or delete your own reviews. Other users get `403 Forbidden`.
