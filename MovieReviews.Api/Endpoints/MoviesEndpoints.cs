@@ -9,6 +9,9 @@ public static class MoviesEndpoints
         MapGetMovies(group);
         MapGetTopMovies(group);
         MapGetMovieById(group);
+        MapCreateMovie(group);
+        MapUpdateMovie(group);
+        MapDeleteMovie(group);
     }
 
     private static void MapGetMovies(RouteGroupBuilder group)
@@ -67,4 +70,94 @@ public static class MoviesEndpoints
             return movie is null ? Results.NotFound() : Results.Ok(movie);
         });
     }
+
+    private static void MapCreateMovie(RouteGroupBuilder group)
+    {
+        group.MapPost("/", async (CreateMovieDto movieDto, MovieReviewsContext dbContext) =>
+        {
+            var title = movieDto.Title.Trim();
+            if (title.Length == 0)
+            {
+                return Results.BadRequest("Title cannot be blank.");
+            }
+
+            if (await TitleTakenAsync(dbContext, title, exceptId: null))
+            {
+                return DuplicateTitle(title);
+            }
+
+            var movie = new Movie { Title = title };
+            dbContext.Movies.Add(movie);
+
+            try
+            {
+                await dbContext.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Lost a race with another request that inserted the same title.
+                return DuplicateTitle(title);
+            }
+
+            return Results.Created($"/movies/{movie.Id}", new MovieDto(movie.Id, movie.Title));
+        }).RequireAuthorization("AdminOnly");
+    }
+
+    private static void MapUpdateMovie(RouteGroupBuilder group)
+    {
+        group.MapPut("/{id:int}", async (int id, CreateMovieDto movieDto, MovieReviewsContext dbContext) =>
+        {
+            var title = movieDto.Title.Trim();
+            if (title.Length == 0)
+            {
+                return Results.BadRequest("Title cannot be blank.");
+            }
+
+            var movie = await dbContext.Movies.FindAsync(id);
+            if (movie is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (await TitleTakenAsync(dbContext, title, exceptId: id))
+            {
+                return DuplicateTitle(title);
+            }
+
+            movie.Title = title;
+
+            try
+            {
+                await dbContext.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                return DuplicateTitle(title);
+            }
+
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+    }
+
+    private static void MapDeleteMovie(RouteGroupBuilder group)
+    {
+        group.MapDelete("/{id:int}", async (int id, MovieReviewsContext dbContext) =>
+        {
+            var movie = await dbContext.Movies.FindAsync(id);
+            if (movie is null)
+            {
+                return Results.NotFound();
+            }
+
+            dbContext.Movies.Remove(movie);
+            await dbContext.SaveChangesAsync();
+            return Results.NoContent();
+        }).RequireAuthorization("AdminOnly");
+    }
+
+    private static Task<bool> TitleTakenAsync(MovieReviewsContext dbContext, string title, int? exceptId) =>
+        dbContext.Movies.AnyAsync(m => m.Title == title && m.Id != exceptId);
+
+    private static IResult DuplicateTitle(string title) =>
+        Results.Conflict($"A movie with the title '{title}' already exists.");
 }

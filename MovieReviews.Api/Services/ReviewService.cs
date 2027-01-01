@@ -49,13 +49,14 @@ public class ReviewService(MovieReviewsContext db) : IReviewService
         return ReviewResult.Done();
     }
 
-    public async Task<ReviewResult> DeleteAsync(int reviewId, string? userId)
+    public async Task<ReviewResult> DeleteAsync(int reviewId, string? userId, bool isAdmin = false)
     {
         var review = await db.Reviews.FindAsync(reviewId);
         if (review is null)
             return ReviewResult.NotFound();
 
-        if (review.UserId != userId)
+        // The owner or an admin may delete a review.
+        if (!isAdmin && review.UserId != userId)
             return ReviewResult.Forbidden();
 
         db.Reviews.Remove(review);

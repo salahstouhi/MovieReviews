@@ -44,6 +44,11 @@
   .msg.err { color:var(--danger); } .msg.ok { color:#2b8a3e; }
   h2 { margin:0 0 4px; } h3 { margin:20px 0 4px; }
   .authform { max-width:360px; }
+  .badge { background:var(--accent); color:#fff; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; padding:2px 7px; border-radius:999px; margin-left:6px; }
+  #adminBox { border:1px dashed var(--accent); border-radius:8px; padding:10px; margin-bottom:12px; }
+  #adminBox form { display:flex; gap:6px; margin-top:6px; }
+  #adminBox .msg { min-height:0; margin-top:6px; }
+  .titlebar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 </style>
 </head>
 <body>
@@ -53,6 +58,11 @@
 </header>
 <main>
   <section class="card">
+    <div id="adminBox" hidden>
+      <p class="section-title">Admin · add a movie</p>
+      <form id="addMovieForm"><input id="newTitle" placeholder="Movie title" maxlength="200" required><button class="primary" type="submit">Add</button></form>
+      <div id="adminMsg" class="msg"></div>
+    </div>
     <div id="topBox" hidden>
       <p class="section-title">Top rated</p>
       <ul id="top"></ul>
@@ -76,6 +86,7 @@ let auth = loadAuth();   // { token, expiresAt, userId, email, userName } or nul
 let flash = null;        // { text, cls } shown once on the next render
 
 // ---------- auth state ----------
+const isAdmin = () => !!auth && (auth.roles || []).includes('Admin');
 function loadAuth() {
   try {
     const a = JSON.parse(localStorage.getItem('auth'));
@@ -85,7 +96,7 @@ function loadAuth() {
   return null;
 }
 function saveAuth(res) {
-  auth = { token: res.token, expiresAt: res.expiresAt, userId: res.userId, email: res.email };
+  auth = { token: res.token, expiresAt: res.expiresAt, userId: res.userId, email: res.email, roles: res.roles || [] };
   // user name lives in the token's name claim
   try {
     const p = JSON.parse(atob(res.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
@@ -104,6 +115,7 @@ function logout(message) {
 function errorText(text, fallback) {
   try {
     const j = JSON.parse(text);
+    if (typeof j === 'string') return j;
     if (Array.isArray(j)) return j.map(e => e.description || e).join(' ');
     if (j.errors) return Object.values(j.errors).flat().join(' ');
     return j.detail || j.title || text;
@@ -131,7 +143,7 @@ function renderNav() {
   const nav = $('nav'); nav.innerHTML = '';
   if (auth) {
     nav.append(
-      el('span', { className: 'muted', textContent: `Hi, ${auth.userName}` }),
+      el('span', { className: 'muted', textContent: `Hi, ${auth.userName}` }, ...(isAdmin() ? [el('span', { className: 'badge', textContent: 'Admin' })] : [])),
       el('button', { textContent: 'My reviews', className: view === 'mine' ? 'primary' : '', onclick: showMine }),
       el('button', { textContent: 'Log out', onclick: () => logout() })
     );
@@ -185,6 +197,7 @@ async function selectMovie(id, edit = null) {
 // ---------- rendering ----------
 function render() {
   renderNav();
+  renderAdminBox();
   renderTop();
   renderList();
   if (view === 'login' || view === 'register') renderAuthForm();
@@ -257,7 +270,13 @@ function renderDetail() {
   const d = $('detail'); d.innerHTML = '';
   const avg = current.reviews.length ? (current.reviews.reduce((s, r) => s + r.rating, 0) / current.reviews.length).toFixed(1) : null;
 
-  d.appendChild(el('h2', { textContent: current.title }));
+  const titleBar = el('div', { className: 'titlebar' }, el('h2', { textContent: current.title }));
+  if (isAdmin()) {
+    titleBar.append(el('div', { className: 'actions' },
+      el('button', { textContent: 'Rename', onclick: renameMovie }),
+      el('button', { textContent: 'Delete movie', className: 'danger', onclick: deleteMovie })));
+  }
+  d.appendChild(titleBar);
   d.appendChild(el('div', { className: 'muted', textContent: avg ? `${current.reviews.length} review(s) · average ${avg}/5` : 'No reviews yet' }));
   d.appendChild(el('h3', { textContent: 'Reviews' }));
 
@@ -265,10 +284,11 @@ function renderDetail() {
     const mine = auth && r.userId === auth.userId;
     const who = el('div', {}, el('strong', { textContent: r.reviewerName }), el('span', { className: 'stars', textContent: ' ' + stars(r.rating) }));
     const meta = el('div', { className: 'meta' }, who);
-    if (mine) {
-      meta.append(el('div', { className: 'actions' },
-        el('button', { textContent: 'Edit', onclick: () => { editingId = r.id; render(); $('formTitle').scrollIntoView({behavior:'smooth'}); } }),
-        el('button', { textContent: 'Delete', className: 'danger', onclick: () => removeReview(r.id, current.title, false) })));
+    if (mine || isAdmin()) {
+      const actions = el('div', { className: 'actions' });
+      if (mine) actions.append(el('button', { textContent: 'Edit', onclick: () => { editingId = r.id; render(); $('formTitle').scrollIntoView({behavior:'smooth'}); } }));
+      actions.append(el('button', { textContent: 'Delete', className: 'danger', onclick: () => removeReview(r.id, current.title, false, !mine) }));
+      meta.append(actions);
     }
     d.appendChild(el('div', { className: 'review' }, meta, el('div', { textContent: r.comment })));
   });
@@ -327,8 +347,9 @@ async function submitForm(e) {
   } catch (err) { setMsg(err.message, 'err'); }
 }
 
-async function removeReview(id, title, fromMine) {
-  if (!confirm(`Delete your review of "${title}"?`)) return;
+async function removeReview(id, title, fromMine, asAdmin = false) {
+  const who = asAdmin ? 'this review' : 'your review';
+  if (!confirm(`Delete ${who} of "${title}"?`)) return;
   try {
     await api(`/reviews/${id}`, { method: 'DELETE' });
     editingId = null;
@@ -342,6 +363,55 @@ async function removeReview(id, title, fromMine) {
       flash = { text: 'Review deleted.', cls: 'ok' };
       render();
     }
+  } catch (err) { setMsg(err.message, 'err'); }
+}
+
+// ---------- admin ----------
+function renderAdminBox() {
+  $('adminBox').hidden = !isAdmin();
+}
+function setAdminMsg(text, cls) { const m = $('adminMsg'); m.textContent = text; m.className = 'msg ' + (cls || ''); }
+
+$('newTitle').oninput = () => setAdminMsg('');
+$('addMovieForm').onsubmit = async e => {
+  e.preventDefault();
+  const title = $('newTitle').value.trim();
+  if (!title) return;
+  try {
+    const movie = await api('/movies', json('POST', { title }));
+    $('newTitle').value = '';
+    movies = await api('/movies');
+    await selectMovie(movie.id);
+    setAdminMsg(`Added "${movie.title}".`, 'ok');
+  } catch (err) { setAdminMsg(err.message, 'err'); }
+};
+
+async function renameMovie() {
+  const title = prompt('New title for this movie:', current.title);
+  if (title === null || !title.trim() || title.trim() === current.title) return;
+  try {
+    await api(`/movies/${current.id}`, json('PUT', { title: title.trim() }));
+    movies = await api('/movies');
+    current = await api(`/movies/${current.id}`);
+    flash = { text: 'Movie renamed.', cls: 'ok' };
+    render();
+    loadTop();
+  } catch (err) { setMsg(err.message, 'err'); }
+}
+
+async function deleteMovie() {
+  const n = current.reviews.length;
+  const warning = n ? `\n\nThis also deletes its ${n} review(s). This cannot be undone.` : '\n\nThis cannot be undone.';
+  if (!confirm(`Delete the movie "${current.title}"?${warning}`)) return;
+  try {
+    await api(`/movies/${current.id}`, { method: 'DELETE' });
+    const title = current.title;
+    current = null; editingId = null;
+    movies = await api('/movies');
+    $('detail').innerHTML = '';
+    $('detail').append(el('p', { className: 'muted', textContent: `Deleted "${title}".` }));
+    render();
+    loadTop();
   } catch (err) { setMsg(err.message, 'err'); }
 }
 

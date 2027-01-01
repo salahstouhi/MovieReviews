@@ -40,6 +40,7 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddAuthorizationBuilder().AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
 builder.Services.AddScoped<IReviewService, ReviewService>();
 
 var app = builder.Build();
@@ -62,6 +63,6 @@ app.MapUserEndpoints();
 
 await app.MigrateDatabaseAsync();
 await app.SeedMoviesAsync();
-
+await app.SeedRolesAsync();
 app.Run();
 

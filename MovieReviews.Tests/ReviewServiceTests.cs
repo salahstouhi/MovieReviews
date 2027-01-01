@@ -235,6 +235,20 @@ public class ReviewServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Delete_ByAdmin_ReturnsSuccessAndRemovesAnotherUsersReview()
+    {
+        var movieId = SeedMovie();
+        var owner = SeedUser("owner");
+        var admin = SeedUser("admin");
+        var reviewId = SeedReview(movieId, owner);
+
+        var result = await NewService().DeleteAsync(reviewId, admin, isAdmin: true);
+
+        Assert.Equal(ReviewOutcome.Success, result.Outcome);
+        Assert.Null(Load(reviewId));
+    }
+
+    [Fact]
     public async Task Delete_UnknownReview_ReturnsNotFound()
     {
         var result = await NewService().DeleteAsync(999999, SeedUser());

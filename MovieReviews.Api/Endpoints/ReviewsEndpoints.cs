@@ -91,12 +91,12 @@ public static class ReviewsEndpoints
         }).RequireAuthorization();
     }
 
-    // DELETE /reviews/{id}  (owner only)
+    // DELETE /reviews/{id}  (owner or admin)
     private static void MapDeleteReview(RouteGroupBuilder group)
     {
         group.MapDelete("/{id:int}", async (int id, ClaimsPrincipal user, IReviewService reviews) =>
         {
-            var result = await reviews.DeleteAsync(id, user.FindFirstValue(ClaimTypes.NameIdentifier));
+            var result = await reviews.DeleteAsync(id, user.FindFirstValue(ClaimTypes.NameIdentifier), user.IsInRole("Admin"));
             return ToHttp(result);
         }).RequireAuthorization();
     }

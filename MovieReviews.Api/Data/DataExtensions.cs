@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 public static class DataExtensions
@@ -40,6 +41,36 @@ public static class DataExtensions
         {
             db.Reviews.AddRange(DemoData.CreateReviews(movies));
             await db.SaveChangesAsync();
+        }
+    }
+    public static async Task SeedRolesAsync(this WebApplication app)
+    {
+        using var scope = app.Services.CreateScope();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+
+        if (!await roles.RoleExistsAsync("Admin"))
+        {
+            await roles.CreateAsync(new IdentityRole("Admin"));
+        }
+
+        var adminEmail = app.Configuration.GetValue<string>("Seed:AdminEmail");
+        var adminPassword = app.Configuration.GetValue<string>("Seed:AdminPassword");
+        if (adminEmail == null || adminPassword == null)
+            return;
+        var adminUser = await users.FindByEmailAsync(adminEmail);
+        if (adminUser == null)
+        {
+            adminUser = new User { UserName = adminEmail, Email = adminEmail };
+            var created = await users.CreateAsync(adminUser, adminPassword);
+            if (!created.Succeeded)
+            {
+                throw new InvalidOperationException($"Failed to create admin user: {string.Join(", ", created.Errors.Select(e => e.Description))}");
+            }
+        }
+        if (!await users.IsInRoleAsync(adminUser, "Admin"))
+        {
+            await users.AddToRoleAsync(adminUser, "Admin");
         }
     }
 }
